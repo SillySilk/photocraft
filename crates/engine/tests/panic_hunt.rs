@@ -92,6 +92,11 @@ fn no_command_panics_or_hangs_on_adversarial_params() {
         // Eyedropper samples (Color Range, Replace Color): out-of-canvas, mistyped, mis-ordered.
         json!({"points": [[0, 0], [1e9, -1e9], ["x", 1]], "subtractPoints": [[0, 0], [1]], "order": ["-", "+", "+", "x"], "localized": true, "range": 1e9, "fuzziness": 1e30, "hue": 1e30}),
         json!({"points": [[1, 1]], "subtractPoints": [[2, 2]], "order": ["-", "+"], "localized": true, "range": 0, "fuzziness": 0}),
+        // Color Range and Replace Color samples (#6280): far off the canvas, malformed, and a
+        // click order that doesn't match them.
+        json!({"points": [[1e9, -1e9], [0.5, 0.5]], "subtractPoints": [[-1e9, 1e9], [2, 2]], "order": ["+", "-", "x", 5], "localized": true, "range": 0}),
+        json!({"points": [[3, 3]], "subtractPoints": [[3]], "order": {}, "fuzziness": -1}),
+        json!({"subtractPoints": "none", "order": ["-"], "labMinimum": [0, 0, 0], "labMaximum": [100, 0, 0]}),
     ];
     let mut bad: Vec<String> = Vec::new();
     for spec in command_specs() {
