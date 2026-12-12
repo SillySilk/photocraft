@@ -88,7 +88,9 @@ settings, as Print Settings… would, and the paper and preview turn with them.
 turned settings as `printerSettings`, with the page they give. A print sent to a Windows printer
 whose layout is the driver's paper the other way round (a landscape layout, portrait settings)
 turns the settings to the layout before printing, rather than stopping with "the driver paper or
-orientation differs"; another paper is still refused.
+orientation differs". Another paper prints anyway: the layout is centered on the driver's sheet,
+anything past its edges is cut off, and the result's `spooler.warning` says so (shown after
+printing).
 
 Scale to Fit Media fills the printable area the driver reports for that page (`printable` in
 `file.print.page`), so borderless paper prints edge to edge (#7782). The area turns with the

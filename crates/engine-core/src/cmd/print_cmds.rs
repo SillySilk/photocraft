@@ -1129,7 +1129,7 @@ fn driver_printable(p: &Value) -> Option<Value> {
     // The page `print_windows` prints on, turned as it turns it for the layout's orientation.
     let (_, pg) = settings_for_layout(&printer, printer_settings(p).ok()?, (pw, ph)).ok()?;
     // Only for the paper the driver is set to, either way round: a print laid out on another
-    // paper keeps the fixed margin (and `print_windows` refuses it), as before.
+    // paper keeps the fixed margin (and `print_windows` centers it with a warning).
     if (pg.paper.0 - pw).abs() > 2.0 || (pg.paper.1 - ph).abs() > 2.0 {
         return None;
     }
@@ -1493,12 +1493,10 @@ pub fn page_rect_top_left(page: &PrintPage) -> (f64, f64, f64, f64) {
 fn print_windows(page: &PrintPage, p: &Value, title: &str, copies: u32) -> Result<Value> {
     let printer = printer_name(p)?;
     let (settings, device_page) = settings_for_layout(&printer, printer_settings(p)?, page.paper)?;
-    if (device_page.paper.0 - page.paper.0).abs() > 2.0 || (device_page.paper.1 - page.paper.1).abs() > 2.0 {
-        return Err(other("the driver paper or orientation differs from the print layout; choose the matching paper in Print Settings before printing"));
-    }
+    let warning = paper_mismatch(device_page.paper, page.paper);
     let rgb = page_rgb(page)?;
     let image = craft_print::rgb::RgbImage { width: page.image.width, height: page.image.height, data: &rgb };
-    let rect = page_rect_top_left(page);
+    let rect = centered_on_driver(page_rect_top_left(page), page.paper, device_page.paper);
     let primitives = windows_marks::primitives(page.marks, rect);
     let color_policy = match p.get("colorHandling").and_then(Value::as_str) {
         Some("photocraftManages" | "photoshopManages") => craft_print::rgb::ColorPolicy::ApplicationManaged,
@@ -1515,9 +1513,44 @@ fn print_windows(page: &PrintPage, p: &Value, title: &str, copies: u32) -> Resul
         primitives: &primitives,
     };
     let done = with_spooler(|| craft_print::rgb::print(&job, &image, rect)).map_err(other)?;
-    Ok(
-        json!({"printer": printer, "dpi": [done.dpi.0, done.dpi.1], "deviceRect": [done.device_rect.0, done.device_rect.1, done.device_rect.2, done.device_rect.3]}),
-    )
+    let mut out =
+        json!({"printer": printer, "dpi": [done.dpi.0, done.dpi.1], "deviceRect": [done.device_rect.0, done.device_rect.1, done.device_rect.2, done.device_rect.3]});
+    if let (Some(w), Some(o)) = (warning, out.as_object_mut()) {
+        o.insert("warning".into(), json!(w));
+    }
+    Ok(out)
+}
+
+/// Whether the driver's paper differs from the layout's by more than the 2 pt drivers round by,
+/// worded for the person printing. A mismatch is a warning, not a refusal: someone printing photo
+/// paper whose driver reports a slightly different sheet (borderless expansion, a custom size)
+/// still wants the print, with whatever overhangs the sheet cut off.
+fn paper_mismatch(driver: (f64, f64), layout: (f64, f64)) -> Option<String> {
+    let near = |a: f64, b: f64| (a - b).abs() <= 2.0;
+    if near(driver.0, layout.0) && near(driver.1, layout.1) {
+        return None;
+    }
+    let inch = |v: f64| v / 72.0;
+    Some(format!(
+        "the printer's paper ({:.2} × {:.2} in) differs from the print layout ({:.2} × {:.2} in); printed centered on the printer's paper, and anything past its edges is cut off",
+        inch(driver.0),
+        inch(driver.1),
+        inch(layout.0),
+        inch(layout.1)
+    ))
+}
+
+/// The image box (top-left origin, points) of a layout on `layout` paper, moved so that paper sits
+/// centered on the driver's `driver` sheet. Paper that matches within 2 pt is left where it is.
+fn centered_on_driver(rect: (f64, f64, f64, f64), layout: (f64, f64), driver: (f64, f64)) -> (f64, f64, f64, f64) {
+    if paper_mismatch(driver, layout).is_none() {
+        return rect;
+    }
+    let (dx, dy) = ((driver.0 - layout.0) / 2.0, (driver.1 - layout.1) / 2.0);
+    if !(dx.is_finite() && dy.is_finite()) {
+        return rect;
+    }
+    (rect.0 + dx, rect.1 + dy, rect.2, rect.3)
 }
 
 fn printers(s: &mut Session, _: &Value) -> Result<Value> {

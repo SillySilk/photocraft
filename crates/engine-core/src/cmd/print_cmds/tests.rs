@@ -419,6 +419,20 @@ fn only_the_same_paper_the_other_way_round_is_turned() {
     assert!(!turned_paper((612.0, 612.0), (612.0, 612.0)), "square");
 }
 
+/// A driver paper other than the layout's prints anyway: a warning naming both sizes, and the
+/// layout centered on the driver's sheet. Paper within the 2 pt drivers round by is no mismatch.
+#[test]
+fn another_driver_paper_warns_and_centers_instead_of_refusing() {
+    let (tabloid, letter) = ((792.0, 1224.0), (612.0, 792.0));
+    assert!(paper_mismatch((792.4, 1223.6), tabloid).is_none(), "rounding is no mismatch");
+    let w = paper_mismatch(tabloid, letter).expect("letter layout on tabloid paper warns");
+    assert!(w.contains("11.00 × 17.00 in") && w.contains("8.50 × 11.00 in"), "{w}");
+    let rect = (36.0, 36.0, 540.0, 720.0);
+    assert_eq!(centered_on_driver(rect, letter, tabloid), (126.0, 252.0, 540.0, 720.0), "letter centered on tabloid");
+    assert_eq!(centered_on_driver(rect, tabloid, letter), (-54.0, -180.0, 540.0, 720.0), "tabloid overhangs letter evenly");
+    assert_eq!(centered_on_driver(rect, letter, (612.5, 791.5)), rect, "matching paper stays put");
+}
+
 /// `file.print.page` takes an orientation and refuses any other value before asking a printer, so
 /// the error is the same with or without one.
 #[test]
