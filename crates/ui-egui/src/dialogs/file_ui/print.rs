@@ -715,4 +715,8 @@ pub(crate) fn print_status(app: &mut PhotocraftApp, r: &Value) {
         crate::i18n::fmt(tl!(template), &[("path", r["pdf"].as_str().unwrap_or(""))])
     };
     app.ui.status_error = false;
+    // A paper mismatch printed anyway: say so without treating the print as failed.
+    if let Some(w) = r["spooler"]["warning"].as_str() {
+        crate::notices::post(app, tl!("Print"), vec![w.to_string()], false, None);
+    }
 }
